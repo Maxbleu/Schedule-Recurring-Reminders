@@ -1,0 +1,28 @@
+# Secretos — nunca deben entrar en la imagen
+.env
+.env.*
+!.env.example
+
+# Caches de Python / herramientas
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.ruff_cache
+.pytest_cache
+.mypy_cache
+venv/
+.venv/
+
+# VCS y editor
+.git
+.gitignore
+.gitattributes
+.vscode/
+.idea/
+
+# Docs e infra que no aportan al runtime
+AGENTS.md
+KNOWN_ISSUES.md
+README.md
+.github
