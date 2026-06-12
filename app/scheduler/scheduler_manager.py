@@ -7,6 +7,7 @@ from apscheduler.triggers.cron import CronTrigger
 from app.models.reminder import Reminder, RecurrenceType, RecurrenceConfig
 from app.scheduler.executor import ReminderExecutor
 from app.storage.reminder_storage import ReminderStorage
+from app.timezone_config import APP_TZ
 
 class ReminderScheduler:
     """Manejo del scheduler de recordatorios"""
@@ -37,10 +38,14 @@ class ReminderScheduler:
         """Programa un recordatorio para fecha específica"""
         if not reminder.scheduled_datetime:
             return None
-        
+
+        scheduled = reminder.scheduled_datetime
+        if scheduled.tzinfo is None:
+            scheduled = scheduled.replace(tzinfo=APP_TZ)
+
         # Only schedule if in the future
-        if reminder.scheduled_datetime > datetime.utcnow():
-            trigger = DateTrigger(run_date=reminder.scheduled_datetime)
+        if scheduled > datetime.now(APP_TZ):
+            trigger = DateTrigger(run_date=scheduled, timezone=APP_TZ)
             self.scheduler.add_job(
                 self._execute_job,
                 trigger,
@@ -49,9 +54,9 @@ class ReminderScheduler:
                 replace_existing=True
             )
             # Update next_execution
-            self._update_next_execution(reminder.id, reminder.scheduled_datetime)
+            self._update_next_execution(reminder.id, scheduled)
             return job_id
-        
+
         return None
     
     def _schedule_recurring(self, reminder: Reminder, job_id: str) -> Optional[str]:
@@ -89,23 +94,23 @@ class ReminderScheduler:
         # Handle CRON expression (6 campos: second, minute, hour, day, month, day_of_week)
         if recurrence.type == RecurrenceType.CRON and recurrence.cron_expression:
             return self._build_cron_trigger(recurrence.cron_expression)
-        
+
         if recurrence.type == RecurrenceType.DAILY:
             hour = recurrence.hour or 0
             minute = recurrence.minute or 0
-            return CronTrigger(hour=hour, minute=minute)
-        
+            return CronTrigger(hour=hour, minute=minute, timezone=APP_TZ)
+
         elif recurrence.type == RecurrenceType.WEEKLY:
             day_of_week = ",".join(str(d) for d in (recurrence.days_of_week or [0]))
             hour = recurrence.hour or 0
             minute = recurrence.minute or 0
-            return CronTrigger(day_of_week=day_of_week, hour=hour, minute=minute)
-        
+            return CronTrigger(day_of_week=day_of_week, hour=hour, minute=minute, timezone=APP_TZ)
+
         elif recurrence.type == RecurrenceType.MONTHLY:
             day_of_month = recurrence.day_of_month or 1
             hour = recurrence.hour or 0
             minute = recurrence.minute or 0
-            return CronTrigger(day=day_of_month, hour=hour, minute=minute)
+            return CronTrigger(day=day_of_month, hour=hour, minute=minute, timezone=APP_TZ)
         
         elif recurrence.type == RecurrenceType.CUSTOM:
             interval_unit = recurrence.interval_unit or "days"
@@ -144,13 +149,14 @@ class ReminderScheduler:
             hour=hour,
             day=day,
             month=month,
-            day_of_week=day_of_week
+            day_of_week=day_of_week,
+            timezone=APP_TZ
         )
     
     def _calculate_next_run(self, recurrence: RecurrenceConfig) -> Optional[datetime]:
         """Calcula la próxima ejecución basado en la recurrencia"""
-        now = datetime.utcnow()
-        
+        now = datetime.now(APP_TZ)
+
         if recurrence.type == RecurrenceType.DAILY:
             hour = recurrence.hour or 0
             minute = recurrence.minute or 0
@@ -186,17 +192,17 @@ class ReminderScheduler:
     async def _execute_job(self, reminder_id: str):
         """Ejecuta un job programado"""
         reminder = self.storage.get_by_id(reminder_id)
-        
+
         if not reminder:
             return
-        
+
         # Execute the reminder
         log = await self.executor.execute_reminder(reminder)
-        
+
         # Update execution count
         execution_count = reminder.execution_count + 1
         self.storage.update(reminder_id, {
-            "last_executed": datetime.utcnow().isoformat(),
+            "last_executed": datetime.now(APP_TZ).isoformat(),
             "execution_count": execution_count
         })
         

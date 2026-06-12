@@ -1,17 +1,18 @@
+from dotenv import load_dotenv
+
+# Load environment variables BEFORE importing modules that read them
+load_dotenv()
+
 from app.api.routes import router
 from app.auth.dependencies import verify_token
 from fastapi import FastAPI, Depends
 from fastapi.responses import RedirectResponse
 from contextlib import asynccontextmanager
 import uvicorn, os
-from dotenv import load_dotenv
 
-# Load environment variables
-load_dotenv()
-
-# Import storage and scheduler
 from app.storage.reminder_storage import ReminderStorage
 from app.scheduler.scheduler_manager import ReminderScheduler
+from app.timezone_config import APP_TZ, TZ_NAME
 
 # Global instances
 storage = None
@@ -35,17 +36,17 @@ async def lifespan(app: FastAPI):
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
         
-        scheduler = AsyncIOScheduler(event_loop=loop)
+        scheduler = AsyncIOScheduler(event_loop=loop, timezone=APP_TZ)
         scheduler.start()
         app.state.scheduler = scheduler
-        
+
         # Initialize reminder scheduler
         reminder_scheduler = ReminderScheduler(scheduler, storage)
-        
+
         # Reschedule all active reminders
         reminder_scheduler.reschedule_all()
-        
-        print("Schedule Recurring Reminders API started successfully")
+
+        print(f"Schedule Recurring Reminders API started successfully (TZ={TZ_NAME})")
         
         yield
         

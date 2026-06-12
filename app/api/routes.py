@@ -2,6 +2,8 @@ from fastapi import APIRouter, HTTPException, Query, Depends, Response
 from typing import Optional
 from datetime import datetime
 
+from app.timezone_config import APP_TZ
+
 from app.models.reminder import (
     Reminder, 
     ReminderCreate, 
@@ -62,8 +64,8 @@ async def create_reminder(
     # Create reminder with ID
     reminder = Reminder(
         **reminder_data.model_dump(),
-        created_at=datetime.utcnow(),
-        updated_at=datetime.utcnow()
+        created_at=datetime.now(APP_TZ),
+        updated_at=datetime.now(APP_TZ)
     )
     
     # Calculate next execution
@@ -235,7 +237,7 @@ async def trigger_reminder(
     # Update execution count
     execution_count = reminder.execution_count + 1
     storage.update(reminder_id, {
-        "last_executed": datetime.utcnow().isoformat(),
+        "last_executed": datetime.now(APP_TZ).isoformat(),
         "execution_count": execution_count
     })
     
